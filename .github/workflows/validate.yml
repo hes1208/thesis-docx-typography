@@ -1,0 +1,52 @@
+name: Validate script
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install python-docx
+
+      - name: Byte-compile
+        run: python -m compileall -q scripts tests
+
+      - name: Run preset tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Run native Word tests
+        run: python scripts/test_native_word.py -v
+
+      - name: Command line help
+        run: python scripts/apply_typography.py --help
+
+      - name: Front matter check
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          text = Path("SKILL.md").read_text(encoding="utf-8")
+          assert text.startswith("---\n"), "SKILL.md must start with front matter"
+          head = text.split("---", 2)[1]
+          assert "name: thesis-docx-typography" in head, "name must match the directory"
+          assert "description:" in head, "description is required"
+          print("front matter ok")
+          PY

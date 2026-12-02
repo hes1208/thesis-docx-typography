@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Word artefacts and temporary files
+~$*.docx
+~$*.doc
+*.tmp
+
+# Local test output — never commit manuscripts
+out/
+build/
+*.docx
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+.vscode/
+.idea/
