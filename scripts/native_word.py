@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from copy import deepcopy
 
 from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -19,6 +20,7 @@ from docx.text.paragraph import Paragraph
 STYLES = {"title": "Title", "heading1": "Heading 1", "heading2": "Heading 2",
           "heading3": "Heading 3", "caption": "Caption"}
 LIST_NAME = "Thesis Heading Numbering"
+UNINDENTED_STYLE = "Thesis Unindented"
 LABELS = {
     "zh-main": {"table": "表", "figure": "图"},
     "en-main": {"table": "Table", "figure": "Figure"},
@@ -79,9 +81,27 @@ def set_first_line_indent(ppr, chars, size):
     ind.set(qn("w:firstLineChars"), str(100 * chars))
 
 
+def unindented_style(doc):
+    """Provide a base whose inheritance never leads to the two-character body indent."""
+    normal = doc.styles["Normal"]
+    if UNINDENTED_STYLE in doc.styles:
+        base = doc.styles[UNINDENTED_STYLE]
+    else:
+        base = doc.styles.add_style(UNINDENTED_STYLE, WD_STYLE_TYPE.PARAGRAPH)
+        for properties in (normal.element.pPr, normal.element.rPr):
+            if properties is not None:
+                base.element.append(deepcopy(properties))
+        without(base.element.pPr, ("ind", "numPr", "outlineLvl"))
+    base.base_style = None
+    base.next_paragraph_style = normal
+    base.hidden = True
+    set_first_line_indent(base.element.get_or_add_pPr(), 0, 0)
+    return base
+
+
 def set_style(doc, role, spec, latin):
     style = get_style(doc, role)
-    style.base_style = doc.styles["Normal"]
+    style.base_style = unindented_style(doc)
     style.next_paragraph_style = doc.styles["Normal"]
     style.quick_style = True
     fmt = style.paragraph_format

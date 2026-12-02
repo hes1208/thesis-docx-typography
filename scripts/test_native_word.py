@@ -13,7 +13,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 from docx.shared import Pt
 
-from native_word import LABELS, elem, list_bindings, number_id, numbering, seq_label
+from native_word import LABELS, UNINDENTED_STYLE, elem, list_bindings, number_id, numbering, seq_label
 
 
 SCRIPT = Path(__file__).with_name("apply_typography.py")
@@ -80,7 +80,11 @@ class NativeWordTests(unittest.TestCase):
                     self.assertEqual(body._p.pPr.ind.get(qn("w:firstLineChars")), "200")
                     self.assertEqual(doc.tables[0].cell(0, 0).paragraphs[0]._p.pPr.ind.get(qn("w:firstLineChars")), "0")
                     for name in ("Title", "Heading 1", "Heading 2", "Heading 3", "Caption"):
-                        ind = doc.styles[name].element.pPr.ind
+                        style = doc.styles[name]
+                        self.assertEqual(style.base_style.name, UNINDENTED_STYLE)
+                        self.assertIsNone(style.base_style.base_style)
+                        self.assertEqual(style.next_paragraph_style.name, "Normal")
+                        ind = style.element.pPr.ind
                         self.assertEqual(ind.get(qn("w:firstLine")), "0")
                         self.assertEqual(ind.get(qn("w:firstLineChars")), "0")
                         self.assertIsNone(ind.get(qn("w:hangingChars")))
@@ -90,6 +94,7 @@ class NativeWordTests(unittest.TestCase):
                     for p, level in zip(doc.paragraphs[1:6], (1, 2, 3, 1, 2)):
                         self.assertEqual(p.style.name, f"Heading {level}")
                         self.assertIsNone(p.runs[-1].font.size)
+                        self.assertIsNone(p._p.pPr.ind)
                         self.assertEqual(number_id(p.style.element.pPr), instance.numId)
 
                     # Reformat a previously generated native caption. A pipe in

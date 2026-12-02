@@ -23,7 +23,7 @@ from docx.shared import Pt
 from docx.text.run import Run
 
 from native_word import (
-    LABELS, STYLES, bind_captions, bind_heading_styles, bind_headings,
+    LABELS, STYLES, UNINDENTED_STYLE, bind_captions, bind_heading_styles, bind_headings,
     caption_match, list_bindings, number_id, numbering, outline_role,
     seq_label, set_first_line_indent, set_style, update_references, use_style,
 )
@@ -522,8 +522,15 @@ def verify(doc, formats, roles):
         inherited = role in STYLES
         fmt = paragraph.style.paragraph_format if inherited else paragraph.paragraph_format
         state = describe_format(paragraph, inherited)
-        if inherited and paragraph.style.name != STYLES[role]:
-            problems.append(f"[{index}] expected style {STYLES[role]}")
+        if inherited:
+            style = paragraph.style
+            if style.name != STYLES[role]:
+                problems.append(f"[{index}] expected style {STYLES[role]}")
+            base = style.base_style
+            if base is None or base.name != UNINDENTED_STYLE or base.base_style is not None:
+                problems.append(f"[{index}] {role} must use a base independent of Normal")
+            if paragraph._p.pPr is not None and paragraph._p.pPr.ind is not None:
+                problems.append(f"[{index}] {role} overrides the style's indent")
         if state["sizes"] != [spec.size] or state["line"] is None or abs(float(state["line"]) - spec.line) > 0.01:
             problems.append(f"[{index}] {role} font/spacing {state}")
         if (fmt.first_line_indent != Pt(spec.size * spec.indent_chars)

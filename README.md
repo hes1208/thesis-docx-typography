@@ -20,16 +20,20 @@ working after the file leaves the script.
    heading levels take `Heading 1`–`Heading 3` and share one multilevel list
    (`1.` / `1.1` / `1.1.1`); the hand-typed prefix is removed from the text and
    replaced by the list. Captions take `Caption` and `SEQ` fields, so
-   renumbering survives later edits.
+   renumbering survives later edits. All five styles are rebased on a hidden,
+   zero-indent style (`Thesis Unindented`) that does not inherit `Normal`, so the
+   body's two-character indent cannot leak back into a heading when Word
+   rewrites the file.
 3. **Applies the preset** — font, size, line spacing, first-line indent,
    paragraph spacing, alignment — for each role, on the style where the role
    has one.
 4. **Draws three-line tables**: 1 pt top and bottom, 0.5 pt under the header
    block, no vertical or inner rules.
 5. **Verifies before writing.** The generated file is reopened and checked
-   style by style, list link by list link, indent by indent; any mismatch or
-   any change to existing field instructions aborts with exit code 2 and
-   nothing is written.
+   style by style, list link by list link, indent by indent — including that each
+   heading and caption style sits on the independent base and that no heading
+   paragraph carries a direct indent override. Any mismatch or any change to
+   existing field instructions aborts with exit code 2 and nothing is written.
 
 ## Two presets
 
@@ -109,6 +113,23 @@ python scripts/apply_typography.py "manuscript.docx" --preset 2 \
 | `--no-normal-style` | Leave the `Normal` style untouched |
 | `--quiet` | Totals only |
 
+### Word round-trip regression
+
+`scripts/test_word_roundtrip.py` does what a Python check cannot: it opens the
+generated file in desktop Word, saves it, reopens the saved copy and reads back
+what Word actually kept — character-unit first-line indent on `Title`,
+`Heading 1`–`Heading 3` and `Caption`, list strings continuing at `3.` / `3.1`
+/ `3.1.1` for newly applied styles, `SEQ` field results, and cross-reference
+items. Before verifying it deletes the explicit zero indents from the heading
+styles and list levels, reproducing the case where Word omits the zero and the
+value has to come from the base style. Windows only, needs Word and `pywin32`,
+not part of CI:
+
+```powershell
+pip install pywin32
+python scripts/test_word_roundtrip.py
+```
+
 ## What it refuses to do
 
 These are safeguards, not limitations to work around:
@@ -144,6 +165,20 @@ rewrite around native Word structures:
 Practical consequence: in plain-text exports the heading number now comes from
 the list, so it disappears when the list is stripped. If a downstream system
 needs literal numbers in the text, use v0.1.0 semantics instead of this version.
+
+## What changed in v0.2.1
+
+One defect in 0.2.0, found in Word rather than in Python: `Title`, `Heading 1`–`Heading 3`
+and `Caption` were based on `Normal`, and their zero indent was written as an
+explicit `w:ind` value. Word accepts that on open, but on save it may drop a
+zero that equals the inherited value — after which the headings silently pick up
+`Normal`'s two-character first-line indent.
+
+v0.2.1 rebases all five styles on a hidden `Thesis Unindented` style that does
+not inherit `Normal`, clears direct indent overrides from existing heading
+paragraphs, and extends the self-check to assert the base style and the absence
+of paragraph-level overrides. Text, sizes, presets and caption modes are
+unchanged from 0.2.0.
 
 ## Requirements and limits
 
@@ -181,12 +216,15 @@ MIT — see [LICENSE](LICENSE).
    先看样式，再按编号形态识别手打标题，例外用 `--overrides` 指定。
 2. **迁移到 Word 原生结构**：总标题用 `Title`，三级标题用 `Heading 1`–`Heading 3` 并共用
    一个多级列表（`1.` / `1.1` / `1.1.1`），文字里手打的编号被移除、改由列表呈现；题注用
-   `Caption` 样式加 `SEQ` 域，日后增删图表可继续编号。
+   `Caption` 样式加 `SEQ` 域，日后增删图表可继续编号。这五个样式都挂在一个隐藏的零缩进
+   基样式 `Thesis Unindented` 上，该基样式不继承 `Normal`，因此 Word 重写文件时不会把正文的
+   两个字符缩进带回标题。
 3. **套用预设**：按角色设置中西文字体、字号、行距、首行缩进、段前段后与对齐；有样式的角色
    写在样式上，其余写在段落上。
 4. **画三线表**：上下 1 磅，表头块下方 0.5 磅，无竖线、无其他横线；表头块可为两行。
-5. **写出前自检**：重新打开生成的文件，逐段核对样式、列表链接、缩进、行距、对齐，并比对
-   原有域指令；任何不符即以退出码 2 中止，不落盘。
+5. **写出前自检**：重新打开生成的文件，逐段核对样式、列表链接、缩进、行距、对齐，确认标题与
+   题注样式挂在独立基样式上、标题段落没有直接缩进覆盖，并比对原有域指令；任何不符即以退出码
+   2 中止，不落盘。
 
 ### 两套预设
 
@@ -251,6 +289,19 @@ python scripts/apply_typography.py "原稿.docx" --preset 2 \
 清单，`--overrides` 强制角色，`--header-rows` 指定表头行数，`--rule-top` / `--rule-mid`
 改线宽，`--no-three-line-tables` 保留原边框。
 
+### Word 往返回归脚本
+
+`scripts/test_word_roundtrip.py` 做 Python 检查做不到的事：用桌面 Word 打开生成稿、另存、
+再打开另存后的副本，读回 Word 真正保留下来的结果——`Title`、`Heading 1`–`Heading 3`、`Caption`
+按字符的首行缩进，新套用标题样式后的续号（`3.` / `3.1` / `3.1.1`），`SEQ` 域结果与交叉引用项。
+验证前它会先删掉标题样式与列表级别上的显式零缩进，复现 Word 省略零值、缩进只能来自基样式的
+情形。仅限 Windows，需本机 Word 与 `pywin32`，不进入 CI：
+
+```powershell
+pip install pywin32
+python scripts/test_word_roundtrip.py
+```
+
 ### 它明确拒绝做的事
 
 - **不覆盖已有文件**：`--output` 或 `--report` 路径已存在即报错。
@@ -269,6 +320,16 @@ v0.1.0 是逐 run 刷格式并保留手打编号；v0.2.0 改为原生结构：�
 
 实际影响：转成纯文本时标题编号来自列表，列表一旦被剥离，编号就消失。若下游系统必须读到
 字面编号，应使用 v0.1.0 的做法，而不是这一版。
+
+### v0.2.1 的修正
+
+0.2.0 的一个缺陷是在 Word 里而非 Python 里暴露的：`Title`、`Heading 1`–`Heading 3` 与 `Caption`
+的基样式都是 `Normal`，零缩进写成显式 `w:ind` 值。Word 打开时接受，保存时却可能省略与继承值
+相同的零，标题于是悄悄继承了正文的两个字符首行缩进。
+
+0.2.1 把这五个样式改挂到隐藏的 `Thesis Unindented` 基样式（不继承 `Normal`），清除既有标题段落
+上的直接缩进覆盖，并在自检中新增「基样式必须是独立样式」「标题段落不得自带缩进覆盖」两项断言。
+文字、字号、预设与题注模式与 0.2.0 完全一致。
 
 ### 依赖与边界
 
